@@ -12,12 +12,12 @@ import os
 import json
 from pathlib import Path
 
-from langchain_ollama import OllamaLLM as Ollama
-from langchain_ollama import OllamaEmbeddings
+from langchain_openai import ChatOpenAI
 from langchain_community.vectorstores import FAISS
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
+from src.observability import create_chat_model, create_embeddings
 
 @dataclass
 class RAGDocument:
@@ -38,8 +38,8 @@ class RAGEngine:
     """
 
     def __init__(self,
-                 embedding_model: str = "nomic-embed-text:latest",
-                 llm_model: str = "llama3.2:latest",
+                 embedding_model: Optional[str] = None,
+                 llm_model: Optional[str] = None,
                  vector_store_type: str = "chroma",
                  persist_directory: str = "./data/vector_store",
                  chunk_size: int = 512,
@@ -47,8 +47,8 @@ class RAGEngine:
         """Initialize RAG engine
 
         Args:
-            embedding_model: Ollama model for embeddings
-            llm_model: Ollama model for generation
+            embedding_model: OpenAI embedding model
+            llm_model: OpenAI chat model
             vector_store_type: Type of vector store (chroma/faiss)
             persist_directory: Directory to persist vector store
             chunk_size: Size of text chunks
@@ -59,15 +59,17 @@ class RAGEngine:
         except ModuleNotFoundError:
             from config import config
 
+        embedding_model = embedding_model or config.embedding_model
+        llm_model = llm_model or config.analysis_model
+
         # Initialize embeddings
-        self.embeddings = OllamaEmbeddings(
-            model=embedding_model
-        )
+        self.embeddings = create_embeddings("rag", embedding_model)
 
         # Initialize LLM
-        self.llm = Ollama(
-            model=llm_model,
-            temperature=0.7
+        self.llm = create_chat_model(
+            "rag",
+            llm_model,
+            temperature=0.7,
         )
 
         # Text splitter for chunking

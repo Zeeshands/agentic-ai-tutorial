@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Setup script for Agentic AI Tutorial with Ollama
+"""Setup script for Agentic AI Tutorial with OpenAI
 This script helps users set up their environment correctly
 """
 
 import os
 import sys
 import subprocess
-import platform
 from pathlib import Path
 
 def check_python_version():
@@ -19,87 +18,14 @@ def check_python_version():
     print(f"✅ Python {version.major}.{version.minor} detected")
     return True
 
-def check_ollama_installed():
-    """Check if Ollama is installed"""
-    try:
-        result = subprocess.run(["ollama", "--version"],
-                              capture_output=True, text=True)
-        if result.returncode == 0:
-            print("✅ Ollama is installed")
-            return True
-    except FileNotFoundError:
-        pass
-
-    print("❌ Ollama not found")
-    print("\nTo install Ollama:")
-
-    system = platform.system()
-    if system == "Darwin":  # macOS
-        print("  brew install ollama")
-        print("  or download from: https://ollama.ai/download")
-    elif system == "Linux":
-        print("  curl -fsSL https://ollama.ai/install.sh | sh")
-    elif system == "Windows":
-        print("  Download from: https://ollama.ai/download")
-
+def check_openai_api_key():
+    """Check whether an OpenAI API key is configured."""
+    if os.getenv("OPENAI_API_KEY"):
+        print("✅ OPENAI_API_KEY detected")
+        return True
+    print("⚠️ OPENAI_API_KEY is not set")
+    print("   Add it to .env or export it before running the application")
     return False
-
-def check_ollama_running():
-    """Check if Ollama service is running"""
-    import requests
-
-    try:
-        response = requests.get("http://localhost:11434/api/tags", timeout=2)
-        if response.status_code == 200:
-            print("✅ Ollama service is running")
-            return True
-    except:
-        pass
-
-    print("⚠️ Ollama service not running")
-    print("  Start it with: ollama serve")
-    return False
-
-def pull_required_models():
-    """Pull required Ollama models"""
-    models = [
-        ("llama3.2", "Main reasoning model"),
-        ("qwen2.5", "Alternative model"),
-        ("nomic-embed-text", "Embedding model for RAG")
-    ]
-
-    print("\n📦 Pulling required models...")
-
-    for model, description in models:
-        print(f"\nPulling {model} ({description})...")
-        try:
-            # Check if model exists
-            result = subprocess.run(
-                ["ollama", "list"],
-                capture_output=True,
-                text=True
-            )
-
-            if model in result.stdout:
-                print(f"  ✅ {model} already available")
-            else:
-                # Pull model
-                result = subprocess.run(
-                    ["ollama", "pull", model],
-                    capture_output=False,
-                    text=True
-                )
-                if result.returncode == 0:
-                    print(f"  ✅ {model} pulled successfully")
-                else:
-                    print(f"  ❌ Failed to pull {model}")
-                    return False
-
-        except Exception as e:
-            print(f"  ❌ Error: {e}")
-            return False
-
-    return True
 
 def create_directories():
     """Create necessary directories"""
@@ -146,18 +72,16 @@ def create_env_file():
 
     print("\n📝 Creating .env file...")
 
-    env_content = """# Ollama Configuration
-OLLAMA_BASE_URL=http://localhost:11434
+    env_content = """# OpenAI Configuration
+OPENAI_API_KEY=your_key_here
+# OPENAI_BASE_URL=https://api.openai.com/v1
 
 # Model Selection
-LLM_PROVIDER=ollama
-REASONING_MODEL=llama3.2:latest
-ANALYSIS_MODEL=qwen2.5:latest
-EMBEDDING_MODEL=nomic-embed-text:latest
-
-# Optional: API Keys for external services
-# OPENAI_API_KEY=your_key_here
-# ANTHROPIC_API_KEY=your_key_here
+LLM_PROVIDER=openai
+REASONING_MODEL=gpt-4o-mini
+ANALYSIS_MODEL=gpt-4o-mini
+CODING_MODEL=gpt-4o-mini
+EMBEDDING_MODEL=text-embedding-3-small
 
 # Application Settings
 LOG_LEVEL=INFO
@@ -175,14 +99,15 @@ def test_setup():
 import sys
 sys.path.insert(0, '.')
 
-from src.config import OllamaConfig
+from src.config import OpenAIConfig
 
-config = OllamaConfig()
+config = OpenAIConfig()
 if config.validate():
     print("✅ Setup test passed!")
     print(f"   Using models: {config.reasoning_model}")
 else:
     print("❌ Setup test failed")
+    sys.exit(1)
 """
 
     result = subprocess.run(
@@ -205,7 +130,6 @@ def main():
     # Check prerequisites
     checks = [
         ("Python Version", check_python_version),
-        ("Ollama Installation", check_ollama_installed),
     ]
 
     for name, check_func in checks:
@@ -213,9 +137,6 @@ def main():
             print(f"\n❌ Setup failed at: {name}")
             print("Please fix the issue and run setup again.")
             sys.exit(1)
-
-    # Check if Ollama is running (warning only)
-    ollama_running = check_ollama_running()
 
     # Create directories
     create_directories()
@@ -228,24 +149,8 @@ def main():
         print("\n❌ Failed to install dependencies")
         sys.exit(1)
 
-    # Pull models if Ollama is running
-    if ollama_running:
-        if not pull_required_models():
-            print("\n⚠️ Some models failed to pull")
-            print("You can pull them manually with: ollama pull <model>")
-    else:
-        print("\n⚠️ Skipping model pull (Ollama not running)")
-        print("After starting Ollama, pull models with:")
-        print("  ollama pull llama3.2")
-        print("  ollama pull qwen2.5")
-        print("  ollama pull nomic-embed-text")
-
     # Test setup
-    if ollama_running:
-        test_success = test_setup()
-    else:
-        test_success = False
-        print("\n⚠️ Skipping test (Ollama not running)")
+    test_success = test_setup()
 
     # Final summary
     print("\n" + "=" * 50)
@@ -261,9 +166,8 @@ def main():
     else:
         print("⚠️ Setup completed with warnings")
         print("\nBefore running the application:")
-        print("1. Start Ollama: ollama serve")
-        print("2. Pull models (if needed)")
-        print("3. Run: streamlit run src/main.py")
+        print("1. Set OPENAI_API_KEY in .env")
+        print("2. Run: streamlit run src/main.py")
 
 if __name__ == "__main__":
     main()

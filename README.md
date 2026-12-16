@@ -1,6 +1,6 @@
-# 🤖 Agentic AI Tutorial with Ollama
+# 🤖 Agentic AI Tutorial with OpenAI
 
-A hands-on tutorial for learning agentic AI patterns using **100% local, open-source models**. Build intelligent agents that can reason, retrieve information, use tools, and orchestrate complex workflows - all running on your own machine!
+A hands-on tutorial for learning agentic AI patterns using **OpenAI models**. Build intelligent agents that can reason, retrieve information, use tools, and orchestrate complex workflows.
 
 ## 🎯 What You'll Learn
 
@@ -14,8 +14,9 @@ This tutorial teaches you four fundamental patterns in agentic AI:
 ## 📋 Prerequisites
 
 - **Python 3.9+** 
-- **8GB RAM** (16GB recommended for larger models)
-- **10GB disk space** for models
+- **OpenAI API key**
+- API credits for the models you select
+- Internet access
 - **macOS, Linux, or Windows** (with WSL2)
 
 ## 🚀 Quick Start (5 minutes)
@@ -41,42 +42,28 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### Step 4: Install and Start Ollama
+### Step 4: Configure OpenAI
 
-**macOS:**
+Create or update `.env`:
+
 ```bash
-brew install ollama
-ollama serve  # Run in a separate terminal
+OPENAI_API_KEY=your_api_key_here
+REASONING_MODEL=gpt-4o-mini
+ANALYSIS_MODEL=gpt-4o-mini
+CODING_MODEL=gpt-4o-mini
+EMBEDDING_MODEL=text-embedding-3-small
 ```
 
-**Linux:**
-```bash
-curl -fsSL https://ollama.ai/install.sh | sh
-ollama serve
-```
-
-**Windows:**
-Download from [https://ollama.ai/download](https://ollama.ai/download)
-
-### Step 5: Pull Required Models
-
-In a new terminal:
-```bash
-ollama pull llama3.2        # Main reasoning model (3GB)
-ollama pull nomic-embed-text # Embedding model for RAG (274MB)
-```
-
-### Step 6: Test Your Setup
+### Step 5: Test Your Setup
 
 ```bash
-python test_ollama.py
+python test_openai.py
 ```
 
 You should see:
 ```
-✅ Ollama package imported
-✅ Found 2 models
-✅ Generation test passed
+✅ OpenAI chat test passed
+✅ OpenAI embedding test passed
 ✅ All tests passed!
 ```
 
@@ -88,12 +75,42 @@ python run.py
 
 Open your browser to: **http://localhost:8501**
 
+## 📈 AI Observability with Prometheus
+
+The app exposes Prometheus metrics at `http://127.0.0.1:8000/metrics` while it
+is running. The endpoint binds to localhost by default; run Prometheus on the
+same host or use a secured tunnel/reverse proxy when scraping remotely.
+
+Add the following scrape job to `prometheus.yml`:
+
+```yaml
+scrape_configs:
+  - job_name: agentic-ai
+    static_configs:
+      - targets: ["127.0.0.1:8000"]
+```
+
+Set `PROMETHEUS_METRICS_PORT` to change the metrics port. Exposed metrics include:
+
+- `ai_requests_total`: AI requests by component, model, operation, and outcome.
+- `ai_request_duration_seconds`: request latency histogram for chat and embeddings.
+- `ai_tokens_total`: prompt and completion tokens reported by the provider.
+- `ai_embedding_inputs_total`: number of texts sent for embedding.
+
+Example Grafana/Prometheus queries:
+
+```promql
+sum by (model) (rate(ai_requests_total{status="success"}[5m]))
+histogram_quantile(0.95, sum by (le, component) (rate(ai_request_duration_seconds_bucket[5m])))
+sum by (model, type) (rate(ai_tokens_total[5m]))
+```
+
 ## 📁 Project Structure
 
 ```
 agentic-ai-tutorial/
 ├── src/
-│   ├── config.py           # Ollama configuration
+│   ├── config.py           # OpenAI configuration
 │   ├── react_agent.py      # ReAct reasoning implementation
 │   ├── rag_engine.py       # RAG system with vector storage
 │   ├── tool_system.py      # Tool framework (MCP-style)
@@ -105,7 +122,7 @@ agentic-ai-tutorial/
 │   └── traces/           # Execution traces (for debugging)
 ├── requirements.txt      # Python dependencies
 ├── run.py               # Application launcher
-├── test_ollama.py       # Ollama connection test
+├── test_openai.py       # OpenAI integration test
 └── README.md           # This file
 ```
 
@@ -207,13 +224,15 @@ Combines all patterns into a comprehensive analysis system.
 
 Create a `.env` file (optional):
 ```bash
-# Ollama settings
-OLLAMA_BASE_URL=http://localhost:11434
+# OpenAI settings
+OPENAI_API_KEY=your_api_key_here
+# OPENAI_BASE_URL=https://api.openai.com/v1
 
 # Model selection
-REASONING_MODEL=llama3.2:latest
-ANALYSIS_MODEL=llama3.2:latest
-EMBEDDING_MODEL=nomic-embed-text:latest
+REASONING_MODEL=gpt-4o-mini
+ANALYSIS_MODEL=gpt-4o-mini
+CODING_MODEL=gpt-4o-mini
+EMBEDDING_MODEL=text-embedding-3-small
 
 # Settings
 LOG_LEVEL=INFO
@@ -225,16 +244,11 @@ VECTOR_STORE_TYPE=faiss
 You can experiment with different models:
 
 ```bash
-# Smaller, faster model
-ollama pull phi3
-# Update REASONING_MODEL=phi3:latest in .env
+# Faster and lower-cost
+REASONING_MODEL=gpt-4o-mini
 
-# Better at following instructions
-ollama pull mistral
-# Update REASONING_MODEL=mistral:latest in .env
-
-# Larger, more capable
-ollama pull llama3.2:70b  # Requires 40GB RAM!
+# Higher-capability
+REASONING_MODEL=gpt-4o
 ```
 
 ## 🔍 CLI Usage
@@ -273,12 +287,11 @@ python src/cli.py check
 
 | Problem | Solution |
 |---------|----------|
-| "Ollama not found" | Make sure `ollama serve` is running |
-| "Model not found" | Run `ollama pull llama3.2` |
-| No reasoning trace shown | Try `ollama pull mistral` (better at structured output) |
+| "OPENAI_API_KEY is not set" | Add `OPENAI_API_KEY` to `.env` or your shell environment |
+| "Model not found" | Confirm the configured model is available to your OpenAI account |
+| Authentication error | Check the API key and account permissions |
 | Import errors | Check virtual environment is activated |
 | Port 8501 in use | Run `streamlit run src/main.py --server.port 8502` |
-| Out of memory | Use smaller model: `ollama pull phi3` |
 
 ### Debug Mode
 
@@ -348,7 +361,6 @@ Create a news analysis workflow.
 - **Model Selection**: Start with smaller models for testing
 - **Caching**: Results are cached in session state
 - **Batch Processing**: Process multiple documents at once
-- **GPU Acceleration**: Use `ollama run --gpu` if available
 
 ## 🤝 Contributing
 
@@ -362,7 +374,7 @@ This is an educational project! Contributions welcome:
 ## 📖 Resources
 
 ### Documentation
-- [Ollama Docs](https://ollama.ai/docs)
+- [OpenAI Platform Docs](https://platform.openai.com/docs)
 - [LangChain Docs](https://python.langchain.com/)
 - [LangGraph Guide](https://langchain-ai.github.io/langgraph/)
 - [Streamlit Docs](https://docs.streamlit.io/)
@@ -374,7 +386,7 @@ This is an educational project! Contributions welcome:
 
 ### Videos & Tutorials
 - [Building Agents with LangGraph](https://www.youtube.com/watch?v=example)
-- [Local LLMs with Ollama](https://www.youtube.com/watch?v=example)
+- [OpenAI API Tutorials](https://platform.openai.com/docs/overview)
 
 ## 📄 License
 
@@ -382,7 +394,7 @@ MIT License - Use freely for learning!
 
 ## 🙏 Acknowledgments
 
-- **Ollama** team for making local LLMs accessible
+- **OpenAI** for the hosted model APIs
 - **LangChain** for the excellent framework
 - **Meta, Mistral, Qwen** teams for open-source models
 - The open-source AI community

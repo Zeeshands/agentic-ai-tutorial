@@ -16,11 +16,12 @@ from rich.syntax import Syntax
 # Add src to path
 sys.path.insert(0, '.')
 
-from src.config import OllamaConfig
+from src.config import OpenAIConfig
 from src.react_agent import ReActAgent
 from src.rag_engine import RAGEngine
 from src.tool_system import ToolRegistry, ToolExecutor, StockDataTool, CalculatorTool
 from src.workflow import FinancialAgentWorkflow
+from src.observability import start_metrics_server
 
 console = Console()
 
@@ -28,7 +29,7 @@ class AgenticCLI:
     """CLI for demonstrating agentic AI patterns"""
 
     def __init__(self):
-        self.config = OllamaConfig()
+        self.config = OpenAIConfig()
 
     def demo_react(self, question: str, verbose: bool = False):
         """Demonstrate ReAct reasoning"""
@@ -158,7 +159,7 @@ class AgenticCLI:
 def main():
     """Main CLI entry point"""
     parser = argparse.ArgumentParser(
-        description="Agentic AI Tutorial CLI - Learn AI patterns with Ollama",
+        description="Agentic AI Tutorial CLI - Learn AI patterns with OpenAI",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -204,7 +205,7 @@ Examples:
     workflow_parser.add_argument("--query", help="Specific query (optional)")
 
     # Models command
-    models_parser = subparsers.add_parser("models", help="List available Ollama models")
+    models_parser = subparsers.add_parser("models", help="Show configured OpenAI models")
 
     # Check command
     check_parser = subparsers.add_parser("check", help="Check system setup")
@@ -217,6 +218,7 @@ Examples:
 
     # Initialize CLI
     cli = AgenticCLI()
+    start_metrics_server()
 
     # Execute command
     try:
@@ -233,40 +235,27 @@ Examples:
             cli.demo_workflow(args.ticker.upper(), args.query)
 
         elif args.command == "models":
-            import requests
-            response = requests.get(f"{cli.config.base_url}/api/tags")
-            if response.status_code == 200:
-                models = response.json().get("models", [])
-
-                table = Table(title="Available Ollama Models")
-                table.add_column("Model", style="cyan")
-                table.add_column("Size", style="green")
-                table.add_column("Modified", style="yellow")
-
-                for model in models:
-                    size_gb = model.get("size", 0) / (1024**3)
-                    table.add_row(
-                        model["name"],
-                        f"{size_gb:.1f} GB",
-                        model.get("modified_at", "")[:10]
-                    )
-
-                console.print(table)
-            else:
-                console.print("[red]Failed to get models from Ollama[/red]")
+            table = Table(title="Configured OpenAI Models")
+            table.add_column("Role", style="cyan")
+            table.add_column("Model", style="green")
+            table.add_row("Reasoning", cli.config.reasoning_model)
+            table.add_row("Analysis", cli.config.analysis_model)
+            table.add_row("Coding", cli.config.coding_model)
+            table.add_row("Embeddings", cli.config.embedding_model)
+            console.print(table)
 
         elif args.command == "check":
             console.print(Panel("[bold]System Check[/bold]"))
 
-            # Check Ollama
+            # Check OpenAI configuration
             if cli.config.validate():
-                console.print("✅ Ollama is running and models are available")
+                console.print("✅ OPENAI_API_KEY is configured")
             else:
-                console.print("❌ Ollama check failed")
+                console.print("❌ OpenAI configuration check failed")
 
             # Show configuration
             console.print(f"\nConfiguration:")
-            console.print(f"  Base URL: {cli.config.base_url}")
+            console.print(f"  Base URL: {cli.config.base_url or 'https://api.openai.com/v1'}")
             console.print(f"  Reasoning Model: {cli.config.reasoning_model}")
             console.print(f"  Analysis Model: {cli.config.analysis_model}")
             console.print(f"  Embedding Model: {cli.config.embedding_model}")

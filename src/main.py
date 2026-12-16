@@ -1,6 +1,6 @@
-"""Main Application - Agentic AI Tutorial with Ollama
+"""Main Application - Agentic AI Tutorial with OpenAI
 This demonstrates a complete agentic AI system using:
-- Ollama for local LLM inference
+- OpenAI for LLM inference
 - ReAct for reasoning
 - RAG for knowledge retrieval
 - Tools for external interactions
@@ -14,15 +14,16 @@ import json
 from typing import Dict, Any, List
 
 # Import our components
-from src.config import OllamaConfig, OllamaModel
+from src.config import OpenAIConfig, OpenAIModel
 from src.react_agent import ReActAgent
 from src.rag_engine import RAGEngine
 from src.tool_system import ToolRegistry, ToolExecutor, StockDataTool, CalculatorTool, WebSearchTool
 from src.workflow import FinancialAgentWorkflow
+from src.observability import create_chat_model, start_metrics_server
 
 # Page config
 st.set_page_config(
-    page_title="Agentic AI Tutorial - Ollama",
+    page_title="Agentic AI Tutorial - OpenAI",
     page_icon="🤖",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -33,7 +34,7 @@ class AgenticAIDemo:
 
     def __init__(self):
         """Initialize the demo application"""
-        self.config = OllamaConfig()
+        self.config = OpenAIConfig()
         self.init_session_state()
 
     def init_session_state(self):
@@ -53,13 +54,13 @@ class AgenticAIDemo:
             # Model selection
             st.subheader("🤖 Model Configuration")
 
-            # Check Ollama connection
+            # Check OpenAI configuration
             if not self.config.validate():
-                st.error("⚠️ Ollama not running or models missing!")
-                st.code("ollama serve  # Start Ollama\nollama pull llama3.2\nollama pull qwen2.5\nollama pull nomic-embed-text")
+                st.error("⚠️ OPENAI_API_KEY is not configured!")
+                st.code("export OPENAI_API_KEY='your-api-key'")
                 return False
 
-            st.success("✅ Ollama connected")
+            st.success("✅ OpenAI configured")
 
             # Model selection for different tasks
             col1, col2 = st.columns(2)
@@ -67,7 +68,7 @@ class AgenticAIDemo:
             with col1:
                 reasoning_model = st.selectbox(
                     "Reasoning Model",
-                    options=[m.value for m in OllamaModel if "embed" not in m.value.lower()],
+                    options=[m.value for m in OpenAIModel if "embed" not in m.value.lower()],
                     index=0
                 )
                 self.config.reasoning_model = reasoning_model
@@ -75,7 +76,7 @@ class AgenticAIDemo:
             with col2:
                 analysis_model = st.selectbox(
                     "Analysis Model",
-                    options=[m.value for m in OllamaModel if "embed" not in m.value.lower()],
+                    options=[m.value for m in OpenAIModel if "embed" not in m.value.lower()],
                     index=1
                 )
                 self.config.analysis_model = analysis_model
@@ -471,7 +472,7 @@ class AgenticAIDemo:
                     status.text("🤖 Running AI analysis...")
                     progress.progress(60)
 
-                    # Simple AI analysis using Ollama
+                    # Simple AI analysis using OpenAI
                     if 'rag_engine' not in st.session_state:
                         st.session_state.rag_engine = RAGEngine()
 
@@ -487,8 +488,11 @@ class AgenticAIDemo:
                     Provide investment recommendation with reasoning.
                     """
 
-                    from langchain_ollama import OllamaLLM as Ollama
-                    llm = Ollama(model="llama3.2:latest", temperature=0.7)
+                    llm = create_chat_model(
+                        "streamlit_analysis",
+                        self.config.analysis_model,
+                        temperature=0.7,
+                    )
 
                     recommendation = llm.invoke(analysis_prompt)
 
@@ -610,7 +614,7 @@ class AgenticAIDemo:
                         "ticker": ticker,
                         "recommendation": "ERROR",
                         "confidence_score": 0.0,
-                        "report": f"Analysis failed: {str(e)}\n\nPlease check:\n1. Ollama is running (ollama serve)\n2. Required models are installed (ollama pull llama3.2)\n3. Try again with a different ticker"
+                        "report": f"Analysis failed: {str(e)}\n\nPlease check:\n1. OPENAI_API_KEY is set\n2. The configured model is available\n3. Your API account has available credits"
                     }
                     st.session_state.workflow_result = result
 
@@ -754,9 +758,9 @@ class AgenticAIDemo:
 
     def run(self):
         """Main application entry point"""
-        st.title("🤖 Agentic AI Tutorial with Ollama")
+        st.title("🤖 Agentic AI Tutorial with OpenAI")
         st.markdown("""
-        Learn agentic AI patterns with local open-source models!
+        Learn agentic AI patterns with OpenAI models!
         This tutorial demonstrates ReAct, RAG, Tools, and Workflows.
         """)
 
@@ -764,7 +768,7 @@ class AgenticAIDemo:
         patterns = self.render_sidebar()
 
         if not patterns:
-            st.error("Please configure Ollama first!")
+            st.error("Please configure OPENAI_API_KEY first!")
             return
 
         # Create tabs for different demonstrations
@@ -807,6 +811,7 @@ class AgenticAIDemo:
 # Main entry point
 def main():
     """Run the application"""
+    start_metrics_server()
     app = AgenticAIDemo()
     app.run()
 

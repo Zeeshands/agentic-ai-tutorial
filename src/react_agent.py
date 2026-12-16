@@ -11,9 +11,10 @@ from dataclasses import dataclass
 from enum import Enum
 import json
 import re
-from langchain_ollama import OllamaLLM as Ollama
+from langchain_openai import ChatOpenAI
 from langchain_core.prompts import PromptTemplate
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
+from src.observability import create_chat_model
 
 class ReActStep:
     """Represents a single step in ReAct reasoning"""
@@ -65,12 +66,12 @@ Begin! Remember to ALWAYS follow the format exactly.
 Question: {question}
 Thought: {scratchpad}"""
 
-    def __init__(self, llm: Optional[Ollama] = None, tools: Dict[str, Any] = None,
+    def __init__(self, llm: Optional[ChatOpenAI] = None, tools: Dict[str, Any] = None,
                  max_steps: int = 10, verbose: bool = True):
         """Initialize ReAct agent
 
         Args:
-            llm: Ollama LLM instance
+            llm: OpenAI chat model instance
             tools: Dictionary of tool_name -> tool_function
             max_steps: Maximum reasoning steps
             verbose: Whether to print reasoning trace
@@ -80,8 +81,9 @@ Thought: {scratchpad}"""
         except ModuleNotFoundError:
             from config import config
 
-        self.llm = llm or Ollama(
-            model=config.reasoning_model,
+        self.llm = llm or create_chat_model(
+            "react_agent",
+            config.reasoning_model,
             temperature=0.3,  # Lower temperature for more focused reasoning
         )
 

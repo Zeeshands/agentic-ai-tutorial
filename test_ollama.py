@@ -1,105 +1,62 @@
 #!/usr/bin/env python3
-"""
-Test Ollama connection and models
-Run this to verify Ollama is working properly
-"""
+"""Test OpenAI configuration and integrations."""
 
 import os
 import sys
 
-def test_ollama_direct():
-    """Test Ollama directly"""
-    print("Testing Ollama connection...")
-
+def test_chat():
+    """Test an OpenAI chat model."""
     try:
-        import ollama
+        from langchain_openai import ChatOpenAI
+        from src.config import config
 
-        # Test connection
-        print("✅ Ollama package imported")
-
-        # List models
-        models = ollama.list()
-        print(f"✅ Found {len(models['models'])} models:")
-        for model in models['models']:
-            print(f"   - {model['name']}")
-
-        # Test generation
-        response = ollama.generate(model='llama3.2:latest', prompt='Say hello')
-        print(f"✅ Generation test: {response['response'][:50]}...")
-
-        return True
-
-    except Exception as e:
-        print(f"❌ Ollama test failed: {e}")
-        return False
-
-def test_langchain_ollama():
-    """Test LangChain Ollama integration"""
-    print("\nTesting LangChain Ollama integration...")
-
-    try:
-        from langchain_ollama import OllamaLLM
-
-        # Set environment variable
-        os.environ["OLLAMA_BASE_URL"] = "http://localhost:11434"
-
-        # Create LLM
-        llm = OllamaLLM(model="llama3.2:latest")
-        print("✅ LangChain Ollama LLM created")
-
-        # Test generation
+        llm = ChatOpenAI(
+            model=config.reasoning_model,
+            api_key=config.api_key,
+            base_url=config.base_url or None,
+        )
         response = llm.invoke("What is 2+2?")
-        print(f"✅ LangChain generation: {response[:100]}...")
-
+        print(f"✅ OpenAI chat: {str(response.content)[:100]}...")
         return True
-
     except Exception as e:
-        print(f"❌ LangChain Ollama test failed: {e}")
+        print(f"❌ OpenAI chat test failed: {e}")
         return False
 
 def test_embeddings():
-    """Test Ollama embeddings"""
-    print("\nTesting Ollama embeddings...")
+    """Test OpenAI embeddings"""
+    print("\nTesting OpenAI embeddings...")
 
     try:
-        from langchain_ollama import OllamaEmbeddings
+        from langchain_openai import OpenAIEmbeddings
+        from src.config import config
 
-        # Create embeddings
-        embeddings = OllamaEmbeddings(model="nomic-embed-text:latest")
-        print("✅ Embeddings model created")
-
-        # Test embedding
+        embeddings = OpenAIEmbeddings(
+            model=config.embedding_model,
+            api_key=config.api_key,
+            base_url=config.base_url or None,
+        )
         result = embeddings.embed_query("test text")
-        print(f"✅ Embedding generated: {len(result)} dimensions")
+        print(f"✅ OpenAI embedding generated: {len(result)} dimensions")
 
         return True
 
     except Exception as e:
-        print(f"❌ Embeddings test failed: {e}")
-        print("   Try: ollama pull nomic-embed-text")
+        print(f"❌ OpenAI embeddings test failed: {e}")
         return False
 
 def main():
     print("=" * 60)
-    print("🧪 Ollama Connection Test")
+    print("🧪 OpenAI Integration Test")
     print("=" * 60)
 
-    # Check if Ollama is running
-    import requests
-    try:
-        response = requests.get("http://localhost:11434/api/tags")
-        if response.status_code != 200:
-            print("❌ Ollama is not responding!")
-            print("   Run: ollama serve")
-            sys.exit(1)
-    except:
-        print("❌ Cannot connect to Ollama!")
-        print("   Make sure Ollama is running: ollama serve")
+    sys.path.insert(0, ".")
+    from src.config import config
+    if not config.validate():
+        print("Set OPENAI_API_KEY in .env or your shell.")
         sys.exit(1)
 
     tests = [
-        test_ollama_direct,
-        test_langchain_ollama,
+        test_chat,
         test_embeddings
     ]
 
@@ -112,14 +69,11 @@ def main():
     print("=" * 60)
 
     if all(results):
-        print("✅ All tests passed! Ollama is working correctly.")
+        print("✅ All tests passed! OpenAI is working correctly.")
         print("\nYou can run the app with: python run.py")
     else:
         print("❌ Some tests failed. Please fix the issues above.")
         print("\nCommon fixes:")
-        print("1. Start Ollama: ollama serve")
-        print("2. Pull models: ollama pull llama3.2")
-        print("3. Pull embeddings: ollama pull nomic-embed-text")
 
 if __name__ == "__main__":
     main()

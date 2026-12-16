@@ -13,7 +13,7 @@ def test_imports():
     print("Testing imports...")
 
     try:
-        from src.config import OllamaConfig
+        from src.config import OpenAIConfig
         print("✅ Config module")
 
         from src.react_agent import ReActAgent
@@ -33,19 +33,19 @@ def test_imports():
         print(f"❌ Import failed: {e}")
         return False
 
-def test_ollama_connection():
-    """Test Ollama connection"""
-    print("\nTesting Ollama connection...")
+def test_openai_connection():
+    """Test OpenAI configuration"""
+    print("\nTesting OpenAI configuration...")
 
     try:
-        from src.config import OllamaConfig
-        config = OllamaConfig()
+        from src.config import OpenAIConfig
+        config = OpenAIConfig()
 
         if config.validate():
-            print("✅ Ollama is running and models are available")
+            print("✅ OpenAI API key is configured")
             return True
         else:
-            print("❌ Ollama validation failed")
+            print("❌ OpenAI validation failed")
             return False
     except Exception as e:
         print(f"❌ Error: {e}")
@@ -154,7 +154,7 @@ def main():
 
     tests = [
         ("Imports", test_imports),
-        ("Ollama Connection", test_ollama_connection),
+        ("OpenAI Configuration", test_openai_connection),
         ("ReAct Agent", test_react_basic),
         ("RAG Engine", test_rag_basic),
         ("Tool System", test_tools_basic),
@@ -192,8 +192,8 @@ def main():
         print("  python src/cli.py --help")
     else:
         print("\n⚠️ Some tests failed. Please check:")
-        print("1. Is Ollama running? (ollama serve)")
-        print("2. Are models pulled? (ollama pull llama3.2)")
+        print("1. Set OPENAI_API_KEY in .env")
+        print("2. Confirm your configured models are available")
         print("3. Are all dependencies installed? (pip install -r requirements.txt)")
 
     return 0 if passed == total else 1

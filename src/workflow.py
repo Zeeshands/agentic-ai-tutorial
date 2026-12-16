@@ -14,7 +14,7 @@ import operator
 
 from langgraph.graph import StateGraph, END
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage
-from langchain_ollama import OllamaLLM as Ollama
+from src.observability import create_chat_model
 
 from src.react_agent import ReActAgent
 from src.rag_engine import RAGEngine
@@ -71,9 +71,10 @@ class WorkflowNodes:
             from config import config
 
         # Initialize LLM
-        self.llm = Ollama(
-            model=config.analysis_model,
-            temperature=0.7
+        self.llm = create_chat_model(
+            "workflow",
+            config.analysis_model,
+            temperature=0.7,
         )
 
         # Initialize RAG engine
@@ -389,7 +390,7 @@ class FinancialAgentWorkflow:
                 "error": "Workflow not initialized properly. Running simple analysis.",
                 "ticker": ticker.upper(),
                 "market_data": self._get_simple_market_data(ticker),
-                "report": f"Simple analysis for {ticker}. Please ensure Ollama is running.",
+                "report": f"Simple analysis for {ticker}. Please verify the OpenAI API configuration.",
                 "recommendation": "UNABLE TO ANALYZE",
                 "confidence_score": 0.0
             }
