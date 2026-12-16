@@ -1,0 +1,145 @@
+# Plan: Prometheus + Grafana observability for a LangChain/LangGraph LLM app
+
+Portable plan, based on what was implemented in this project (Python, LangChain, LangGraph, Streamlit, OpenAI).
+No Docker needed. Prometheus and Grafana run as plain Windows programs.
+
+## 1. Architecture
+
+```
+App (Python)  -- exposes /metrics on :8000 -->  Prometheus (:9090, scrapes every 15s)  -->  Grafana (:3000)
+```
+
+- The app keeps counters and histograms in memory and serves them over HTTP (pull model).
+- Prometheus stores the history. Grafana only queries Prometheus.
+
+## 2. Metrics to implement
+
+| Metric | Type | Labels | Purpose |
+|---|---|---|---|
+| `llm_requests_total` | Counter | model, status | LLM calls and failures |
+| `llm_request_duration_seconds` | Histogram | model | LLM latency (p50/p95) |
+| `llm_tokens_total` | Counter | model, type (prompt/completion) | Cost proxy |
+| `embedding_requests_total` | Counter | model, status | Embedding calls |
+| `embedding_request_duration_seconds` | Histogram | model | Embedding latency |
+| `tool_calls_total` | Counter | tool, status (success/error/not_found) | Tool usage and failures |
+| `react_steps` | Histogram (buckets 1,2,3,4,5,7,10,15,20) | none | Reasoning steps per question |
+| `rag_retrieval_duration_seconds` | Histogram | none | Vector search latency |
+| `workflow_runs_total` | Counter | status | Workflow health |
+| `workflow_duration_seconds` | Histogram | none | End-to-end duration |
+| `workflow_node_duration_seconds` | Histogram | node | Slowest node |
+| `app_errors_total` | Counter | component | Catch-all errors |
+
+## 3. Steps
+
+### Step 1: Dependency
+Add `prometheus-client>=0.20.0` to `requirements.txt` and install it.
+
+### Step 2: Create `src/metrics.py`
+Contents:
+- All metric definitions from section 2, using `prometheus_client.Counter` and `Histogram`.
+- `start_metrics_server()`:
+  - Guarded by a module-level `_started` flag, so Streamlit reruns don't start it twice.
+  - Port from env `METRICS_PORT`, default 8000.
+  - Catches `OSError` (port in use) and prints a warning.
+- `LLMMetricsCallback(BaseCallbackHandler)`, constructed with the model name:
+  - `on_chat_model_start` and `on_llm_start` record the start time keyed by `run_id`.
+  - `on_llm_end` increments `llm_requests_total{success}`, observes the duration, and adds tokens from `generation.message.usage_metadata` (`input_tokens` as prompt, `output_tokens` as completion).
+  - `on_llm_error` increments `{error}` and `app_errors_total{llm}`.
+- `timed(histogram, *labels)`: a context manager that observes the elapsed time, with or without labels.
+- `track_node(name, fn)`: wraps a LangGraph node. It times it into `workflow_node_duration_seconds{node}` and, on exception, increments `app_errors_total{workflow.<name>}` and re-raises.
+
+### Step 3: LLM and embeddings (single choke point)
+In the module that builds the clients (here `config.py`):
+- `make_llm(model)`: pass `callbacks=[LLMMetricsCallback(model)]` to `ChatOpenAI`. Every agent, RAG and workflow call is then covered.
+- `make_embeddings(model)`: subclass `OpenAIEmbeddings` and wrap only `embed_documents` with timing and a success/error counter. `embed_query` calls `embed_documents`, so wrapping both double-counts.
+
+### Step 4: Tools
+- In `ToolRegistry.execute`, increment `tool_calls_total` as `not_found`, `error` or `success`.
+- In the ReAct agent's own tool loop, increment `tool_calls_total` for the tool it calls (success or error). Use `unknown/not_found` for unknown actions.
+
+### Step 5: ReAct
+- In `think()`, call `REACT_STEPS.observe(step + 1)` when the final answer is reached.
+- Call `REACT_STEPS.observe(max_steps)` when the step limit is hit.
+
+### Step 6: RAG
+Wrap `retrieve()` bodies in `with timed(RAG_RETRIEVAL_DURATION):`.
+
+### Step 7: Workflow (LangGraph)
+- Register nodes as `add_node("name", track_node("name", fn))`.
+- In `analyze()`, wrap `app.invoke` in `with timed(WORKFLOW_DURATION):`.
+  - On success, increment `workflow_runs_total{success}`.
+  - On exception, increment `{error}` and `app_errors_total{workflow}`.
+
+### Step 8: Start the endpoint
+Call `start_metrics_server()` once at the top of each entry point (Streamlit `main.py`, `cli.py`).
+
+### Step 9: Make `src` importable from entry points
+`streamlit run src/main.py` puts only `src/` on the path, so add this before the `src.*` imports:
+```python
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+```
+
+### Step 10: Prometheus
+1. Download the Windows zip from https://prometheus.io/download/ and unzip it.
+2. Use this `prometheus.yml`:
+   ```yaml
+   global:
+     scrape_interval: 15s
+   scrape_configs:
+     - job_name: "agentic-ai"
+       metrics_path: /metrics
+       static_configs:
+         - targets: ["<APP_HOST_OR_IP>:8000"]   # localhost if on the same machine
+           labels:
+             env: "dev"
+             app: "agentic-ai"
+   ```
+3. Run `prometheus.exe --config.file=prometheus.yml`.
+4. Check http://localhost:9090/targets shows UP.
+
+If Prometheus is on another machine:
+- Use the app machine's IP or hostname in `targets` (no `http://`, no `/metrics`).
+- Allow inbound TCP 8000 on the app machine:
+  `New-NetFirewallRule -DisplayName "App metrics" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow`
+- Verify with `curl http://<APP_IP>:8000/metrics` from the Prometheus machine.
+
+### Step 11: Grafana
+1. Install the Windows OSS edition from https://grafana.com/grafana/download?platform=windows. It runs at http://localhost:3000 (`admin`/`admin`).
+2. Add a Prometheus data source at `http://<PROMETHEUS_HOST>:9090` and click Save & test.
+3. Create these panels (the datasource is a dashboard variable `DS_PROMETHEUS`):
+
+| Panel | PromQL |
+|---|---|
+| LLM request rate | `sum by (model) (rate(llm_requests_total[1m]))` |
+| LLM errors | `sum by (model) (rate(llm_requests_total{status="error"}[5m]))` |
+| LLM latency p50/p95 | `histogram_quantile(0.95, sum by (le) (rate(llm_request_duration_seconds_bucket[5m])))` (use 0.5 for p50) |
+| Tokens per minute | `sum by (model, type) (increase(llm_tokens_total[1m]))` |
+| Tool calls | `sum by (tool, status) (rate(tool_calls_total[5m]))` |
+| Avg node duration | `sum by (node) (rate(workflow_node_duration_seconds_sum[5m])) / sum by (node) (rate(workflow_node_duration_seconds_count[5m]))` |
+| Workflow runs | `sum by (status) (workflow_runs_total)` |
+| ReAct avg steps | `rate(react_steps_sum[5m]) / rate(react_steps_count[5m])` |
+| RAG retrieval p95 | `histogram_quantile(0.95, sum by (le) (rate(rag_retrieval_duration_seconds_bucket[5m])))` |
+| App errors | `sum by (component) (app_errors_total)` |
+
+## 4. Verification checklist
+
+1. Start the app, then `curl http://localhost:8000/metrics`. You should see `llm_*` and `tool_calls_total` lines after a few calls.
+2. Make 5 LLM calls. `llm_requests_total{status="success"}` should be 5 and token counters should be non-zero.
+3. Call `embed_query` once. `embedding_requests_total` should increase by exactly 1.
+4. The Prometheus target shows UP.
+5. The Grafana panels show data. Generate traffic by calling the LLM and a tool in a loop for a minute or two.
+
+## 5. Gotchas
+
+- Streamlit reruns the script on every interaction, so the `_started` guard is required.
+- Metrics are in memory and reset on restart. `rate()` handles that.
+- Only one process can bind port 8000. Set `METRICS_PORT` for a second process (for example the CLI next to Streamlit).
+- Corporate TLS inspection can break the OpenAI and tiktoken calls. Use an SSL context from the OS trust store for the httpx clients, and set `check_embedding_ctx_length=False` to avoid the tiktoken download.
+- `/metrics` has no authentication, so restrict port 8000 to the internal network.
+- Avoid high-cardinality labels (user IDs, prompts, tickers) on metrics.
+
+## 6. Possible next steps
+
+- Add alert rules, for example LLM error rate above 5% for 5 minutes, or p95 latency above 10s.
+- Add cost metrics by multiplying tokens by a per-model price.
+- Add tracing (OpenTelemetry or LangSmith) for per-request detail.
