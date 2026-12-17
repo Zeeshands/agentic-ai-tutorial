@@ -103,10 +103,10 @@ from src.config import OpenAIConfig
 
 config = OpenAIConfig()
 if config.validate():
-    print("✅ Setup test passed!")
-    print(f"   Using models: {config.reasoning_model}")
+    print("Setup test passed!")
+    print(f"Using models: {config.reasoning_model}")
 else:
-    print("❌ Setup test failed")
+    print("Setup test failed")
     sys.exit(1)
 """
 
