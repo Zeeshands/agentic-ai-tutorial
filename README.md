@@ -90,19 +90,34 @@ scrape_configs:
       - targets: ["127.0.0.1:8000"]
 ```
 
-Set `PROMETHEUS_METRICS_PORT` to change the metrics port. Exposed metrics include:
+Set `PROMETHEUS_METRICS_PORT` to change the metrics port. The application exports:
 
-- `ai_requests_total`: AI requests by component, model, operation, and outcome.
+- `ai_requests_total`: total chat and embedding requests, labeled by component, model, and operation.
 - `ai_request_duration_seconds`: request latency histogram for chat and embeddings.
-- `ai_tokens_total`: prompt and completion tokens reported by the provider.
-- `ai_embedding_inputs_total`: number of texts sent for embedding.
+- `ai_request_errors_total`: failed requests, labeled by component, model, and operation.
+- `ai_input_tokens_total`: input tokens; provider-reported for chat, tokenizer-estimated for embeddings.
+- `ai_output_tokens_total`: provider-reported generated tokens for chat requests.
+- `ai_active_requests`: current in-flight requests, labeled by component, model, and operation.
+- `ai_estimated_cost_usd_total`: estimated cumulative cost by component and model.
+
+Cost defaults assume `gpt-4o-mini` rates ($0.15/1M input tokens, $0.60/1M output tokens) and `text-embedding-3-small` rates ($0.02/1M input tokens). Override these when using different models:
+
+```bash
+AI_INPUT_COST_PER_1M_TOKENS_USD=0.15
+AI_OUTPUT_COST_PER_1M_TOKENS_USD=0.60
+AI_EMBEDDING_COST_PER_1M_TOKENS_USD=0.02
+```
 
 Example Grafana/Prometheus queries:
 
 ```promql
-sum by (model) (rate(ai_requests_total{status="success"}[5m]))
+sum by (model, operation) (rate(ai_requests_total[5m]))
 histogram_quantile(0.95, sum by (le, component) (rate(ai_request_duration_seconds_bucket[5m])))
-sum by (model, type) (rate(ai_tokens_total[5m]))
+sum by (component, model, operation) (rate(ai_request_errors_total[5m]))
+sum by (model) (rate(ai_input_tokens_total[5m]))
+sum by (model) (rate(ai_output_tokens_total[5m]))
+sum by (component, model, operation) (ai_active_requests)
+sum by (model) (rate(ai_estimated_cost_usd_total[1h])) * 3600
 ```
 
 ## 📁 Project Structure
