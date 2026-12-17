@@ -17,6 +17,7 @@ from langchain_community.vectorstores import FAISS
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
+from src.llm_utils import response_text
 from src.observability import create_chat_model, create_embeddings
 
 @dataclass
@@ -329,7 +330,7 @@ Answer:"""
 
         # Generate response
         formatted_prompt = prompt.format(context=context, question=query)
-        response = self.llm.invoke(formatted_prompt)
+        response = response_text(self.llm.invoke(formatted_prompt))
 
         return response
 
@@ -355,7 +356,7 @@ Question: {query}
 Answer:"""
 
         # Generate response
-        result = self.llm.invoke(prompt)
+        result = response_text(self.llm.invoke(prompt))
 
         return {
             "answer": result,

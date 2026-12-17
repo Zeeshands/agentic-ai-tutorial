@@ -14,6 +14,7 @@ import operator
 
 from langgraph.graph import StateGraph, END
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage
+from src.llm_utils import response_text
 from src.observability import create_chat_model
 
 from src.react_agent import ReActAgent
@@ -210,7 +211,7 @@ class WorkflowNodes:
         Format as JSON.
         """
 
-        response = self.llm.invoke(prompt)
+        response = response_text(self.llm.invoke(prompt))
 
         # Parse response (simplified)
         state["sentiment_analysis"] = {
@@ -298,7 +299,7 @@ class WorkflowNodes:
         Format as a professional report.
         """
 
-        report = self.llm.invoke(report_prompt)
+        report = response_text(self.llm.invoke(report_prompt))
         state["report"] = report
 
         # Calculate confidence (simplified)

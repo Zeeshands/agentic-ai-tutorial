@@ -10,6 +10,8 @@ from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from prometheus_client import Counter, Histogram, start_http_server
 from pydantic import PrivateAttr
 
+from src.llm_utils import response_text
+
 
 AI_REQUESTS = Counter(
     "ai_requests_total",

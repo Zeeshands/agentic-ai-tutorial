@@ -19,6 +19,7 @@ from src.react_agent import ReActAgent
 from src.rag_engine import RAGEngine
 from src.tool_system import ToolRegistry, ToolExecutor, StockDataTool, CalculatorTool, WebSearchTool
 from src.workflow import FinancialAgentWorkflow
+from src.llm_utils import response_text
 from src.observability import create_chat_model, start_metrics_server
 
 # Page config
@@ -494,7 +495,7 @@ class AgenticAIDemo:
                         temperature=0.7,
                     )
 
-                    recommendation = llm.invoke(analysis_prompt)
+                    recommendation = response_text(llm.invoke(analysis_prompt))
 
                     # Generate mock technical indicators
                     technical_analysis = {

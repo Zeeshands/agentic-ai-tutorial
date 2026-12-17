@@ -14,6 +14,7 @@ import re
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import PromptTemplate
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
+from src.llm_utils import response_text
 from src.observability import create_chat_model
 
 class ReActStep:
@@ -156,7 +157,7 @@ Thought: {scratchpad}"""
                 print(f"\n--- Step {step + 1} ---")
 
             # Get LLM response
-            response = self.llm.invoke(formatted_prompt)
+            response = response_text(self.llm.invoke(formatted_prompt))
 
             if self.verbose:
                 print(f"LLM Response: {response[:200]}...")
@@ -330,7 +331,7 @@ Thought: {scratchpad}"""
         """Analyze sentiment of text using local LLM"""
         prompt = f"Analyze the sentiment of this text and return a score from -1 (very negative) to 1 (very positive): {text}"
 
-        response = self.llm.invoke(prompt)
+        response = response_text(self.llm.invoke(prompt))
 
         # Parse response (simplified)
         try:
